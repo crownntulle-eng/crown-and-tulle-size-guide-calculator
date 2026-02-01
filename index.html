@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Crown & Tulle — Size Finder</title>
+  <style>
+    body { font-family: -apple-system, system-ui, Arial; margin: 0; background: #faf7f5; color: #2b2b2b; }
+    .wrap { max-width: 760px; margin: 0 auto; padding: 22px; }
+    .card { background: #fff; border-radius: 16px; padding: 18px; box-shadow: 0 6px 18px rgba(0,0,0,.06); }
+    h1 { font-size: 20px; margin: 0 0 10px; }
+    p { margin: 8px 0 14px; line-height: 1.45; }
+    label { display:block; font-size: 13px; margin: 10px 0 6px; opacity: .85; }
+    input, select { width: 100%; padding: 12px; border: 1px solid #e6e0dc; border-radius: 12px; font-size: 16px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    button { width: 100%; padding: 12px 14px; border: 0; border-radius: 12px; font-size: 16px; background: #d77c86; color: #fff; cursor: pointer; margin-top: 12px; }
+    button:active { transform: translateY(1px); }
+    .result { margin-top: 14px; padding: 14px; background: #fff6f7; border: 1px solid #f0d6d9; border-radius: 12px; }
+    .small { font-size: 12px; opacity: .75; margin-top: 10px; }
+    .pill { display:inline-block; padding: 4px 10px; border-radius: 999px; background:#ffffff; border:1px solid #f0d6d9; font-size: 12px; margin-right:6px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }
+    th, td { text-align: left; border-bottom: 1px solid #f2ece8; padding: 8px 6px; }
+    th { opacity: .75; font-weight: 600; }
+    details { margin-top: 14px; }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+    @media (max-width: 520px) { .grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>Crown & Tulle — Size Finder</h1>
+      <p>Enter <strong>Chest</strong> and <strong>Waist</strong> in centimeters. We’ll recommend the best size. Length is shown as guidance.</p>
+
+      <div class="grid">
+        <div>
+          <label>Units</label>
+          <select id="units">
+            <option value="cm" selected>Centimeters (cm)</option>
+            <option value="in">Inches (in)</option>
+          </select>
+        </div>
+        <div>
+          <label>Fit preference</label>
+          <select id="fit">
+            <option value="true" selected>True fit</option>
+            <option value="comfort">Comfort (size up sooner)</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="grid">
+        <div>
+          <label>Chest / Bust</label>
+          <input id="chest" type="number" step="0.1" placeholder="e.g., 62" required />
+        </div>
+        <div>
+          <label>Waist</label>
+          <input id="waist" type="number" step="0.1" placeholder="e.g., 53" required />
+        </div>
+      </div>
+
+      <div class="grid">
+        <div>
+          <label>Length from armpit (optional)</label>
+          <input id="length" type="number" step="0.1" placeholder="e.g., 85" />
+        </div>
+        <div>
+          <label>Notes (optional)</label>
+          <input id="notes" type="text" placeholder="e.g., prefers longer / tall for age" />
+        </div>
+      </div>
+
+      <button id="btn">Find my size</button>
+
+      <div id="out" class="result" style="display:none;"></div>
+
+      <details>
+        <summary><strong>View size chart</strong></summary>
+        <table>
+          <thead>
+            <tr>
+              <th>Size</th><th>Age</th><th>Chest (cm)</th><th>Waist (cm)</th><th>Length (cm)</th>
+            </tr>
+          </thead>
+          <tbody id="chartTable"></tbody>
+        </table>
+      </details>
+
+      <p class="small">
+        Tip: If chest and waist land in different sizes, we recommend sizing up for comfort. Tailoring is always easier than squeezing.
+      </p>
+    </div>
+  </div>
+
+<script>
+  // ✅ Crown & Tulle official size chart (CENTIMETERS)
+  const SIZE_CHART = [
+    { size: "26", age: "2–3",  chest: 53, waist: 50, length: 75 },
+    { size: "28", age: "4",    chest: 55, waist: 52, length: 80 },
+    { size: "30", age: "5–6",  chest: 62, waist: 53, length: 85 },
+    { size: "32", age: "7–8",  chest: 65, waist: 57, length: 90 },
+    { size: "34", age: "9–10", chest: 68, waist: 59, length: 95 },
+    { size: "36", age: "11–12",chest: 72, waist: 61, length: 100 }
+  ];
+
+  // Render chart table
+  const tbody = document.getElementById("chartTable");
+  tbody.innerHTML = SIZE_CHART.map(s => `
+    <tr>
+      <td>${s.size}</td><td>${s.age}</td><td>${s.chest}</td><td>${s.waist}</td><td>${s.length}</td>
+    </tr>
+  `).join("");
+
+  const toCm = (val, units) => {
+    if (val === "" || val === null || typeof val === "undefined") return null;
+    const n = Number(val);
+    if (!isFinite(n)) return null;
+    return units === "in" ? (n * 2.54) : n;
+  };
+
+  const round1 = (n) => Math.round(n * 10) / 10;
+
+  // Fit rule: choose smallest size where chest & waist are BOTH >= input (after optional comfort buffer)
+  const recommendSize = (m, fitPref) => {
+    const buffer = fitPref === "comfort" ? 1.0 : 0.0; // in CM; comfort sizes up sooner
+    const chestNeed = m.chest + buffer;
+    const waistNeed = m.waist + buffer;
+
+    const fitting = SIZE_CHART.filter(s => (s.chest >= chestNeed && s.waist >= waistNeed));
+    if (fitting.length > 0) return { pick: fitting[0], status: "fit", buffer };
+
+    // If none fit, suggest largest and flag
+    return { pick: SIZE_CHART[SIZE_CHART.length - 1], status: "exceeds", buffer };
+  };
+
+  const buildNotes = (m, rec) => {
+    const s = rec.pick;
+    const notes = [];
+
+    const chestDiff = round1(s.chest - m.chest);
+    const waistDiff = round1(s.waist - m.waist);
+
+    if (chestDiff <= 1.0 || waistDiff <= 1.0) {
+      notes.push("Between sizes? We recommend sizing up for comfort.");
+    } else {
+      notes.push("Chest + waist fit comfortably in this size.");
+    }
+
+    notes.push("Chest is the main measurement for gowns; waist can often be tailored.");
+
+    if (m.length != null) {
+      const lenDiff = round1(s.length - m.length);
+      if (lenDiff < -2) notes.push("Your length is longer than this size’s guide—consider sizing up for extra length.");
+      if (lenDiff > 6) notes.push("This may run longer than needed—hemming is an easy option.");
+    }
+
+    if (rec.status === "exceeds") {
+      notes.push("Measurements exceed our chart—message us for custom sizing guidance.");
+    }
+
+    return notes;
+  };
+
+  document.getElementById("btn").addEventListener("click", () => {
+    const units = document.getElementById("units").value;
+    const fitPref = document.getElementById("fit").value;
+
+    const chest = toCm(document.getElementById("chest").value, units);
+    const waist = toCm(document.getElementById("waist").value, units);
+    const length = toCm(document.getElementById("length").value, units);
+    const extra = document.getElementById("notes").value?.trim();
+
+    if (chest == null || waist == null) {
+      alert("Please enter Chest and Waist.");
+      return;
+    }
+
+    const m = { chest, waist, length };
+    const rec = recommendSize(m, fitPref);
+    const s = rec.pick;
+    const notes = buildNotes(m, rec);
+
+    const out = document.getElementById("out");
+    out.style.display = "block";
+
+    out.innerHTML = `
+      <div style="font-size:18px;"><strong>Recommended size:</strong> ${s.size}</div>
+      <div class="small">
+        <span class="pill">Age: ${s.age}</span>
+        <span class="pill">Guide length: ${s.length} cm</span>
+        ${fitPref === "comfort" ? `<span class="pill">Comfort buffer: +${rec.buffer} cm</span>` : ""}
+      </div>
+
+      <hr style="border:none;border-top:1px solid #f0d6d9;margin:12px 0;">
+
+      <div><strong>Your measurements:</strong> chest ${round1(m.chest)} cm, waist ${round1(m.waist)} cm${m.length!=null ? `, length ${round1(m.length)} cm` : ""}</div>
+      <div class="small"><strong>This size fits up to:</strong> chest ${s.chest} cm, waist ${s.waist} cm.</div>
+
+      ${extra ? `<div class="small" style="margin-top:8px;"><strong>Your note:</strong> ${extra}</div>` : ""}
+
+      <ul class="small" style="margin:10px 0 0 18px;">
+        ${notes.map(n => `<li>${n}</li>`).join("")}
+      </ul>
+    `;
+  });
+</script>
+</body>
+</html>
